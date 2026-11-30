@@ -96,3 +96,31 @@ Angka acuan dari data: laju raw >0.25 rps ⇒ first stub <1.5 s; konsumen tungga
 - **Burst > ~0.25 rps**: langsung stub; tidak ada jalan "borrow" budget dari endpoint lain untuk `marketdetectors` (independen, jadi tidak saling bantu).
 
 **Kesimpulan satu kalimat:** tidak ada cara "menembus" limiter; kemenangan datang dari **membuat satu konsumen berpaced + menyerialkan semua pemakai token**, bukan dari rotasi/bypass.
+
+## 6. Update 2026-11-30: the brokerdistribution wall
+
+The 19:00 daily run lost the tail of the stock list every day from 25 Nov (74,
+112, 128, 159 brokerdistribution pairs missing on 25/26/27/30 Nov). Measured from
+`/tmp/runall_sb.log` and the gap-filler log:
+
+- **Unpaced, the run gets a fixed number of real answers and then a wall.** 30 Nov:
+  799 ok, then every request from #798 (`SMDM`) onwards returned the stub — one
+  contiguous run to the end of the alphabet, not scattered losses. Two manual
+  re-runs of the same date that evening got 821 and 695, i.e. the wall moves
+  earlier as the budget is drawn down. On 24 Nov the same code got 958/958.
+- **The wall is not a per-second limit.** The successful burst runs at ~12 rps and
+  the 19:00 run at ~1 rps hits the same wall after ~800 answers: what runs out is
+  an accumulated per-account budget, and it does not refill within the hour.
+- **A throttled run must not be retried immediately.** Two re-runs an hour apart
+  cost more of the tail than they recovered. The gap-filler at 0.6 s pace stored
+  ~180 of ~2,800 attempts in 95 minutes (~7%), which is the practical ceiling once
+  the budget is spent; the budget comes back on a much longer timescale than the
+  16–48 s recovery measured in §3 for `marketdetectors`.
+- Classic `curl` remains 403'd; the `okhttp/4.12.0` UA is still required.
+
+Consequences now encoded in the fetchers: a stub is retried with backoff and then
+reported (never written, never returned as data), a run stops after 12 stubs in a
+row, only pairs with no document are requested so a re-run does not spend the
+budget on data that is already stored, and the run exits non-zero while traded
+stock-days are missing. See `scripts/lib.py::coverage` and
+`scripts/fetch_sb_broker_distribution.py`.
