@@ -17,6 +17,7 @@ Use --pace to slow the run when the request budget is tight.
 
 import argparse
 import os
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -27,7 +28,7 @@ from dotenv import load_dotenv
 from pymongo import MongoClient
 
 import net
-from lib import get_trading_date, get_trading_dates, load_holidays, load_stock_list
+from lib import coverage, get_trading_date, get_trading_dates, load_holidays, load_stock_list
 
 _tls = __import__("threading").local()
 
@@ -375,7 +376,21 @@ def main():
             "to fill them in."
         )
 
+    gaps = 0
+    for date in trading_dates:
+        line, missing = coverage(db, "marketdetectors", date, stock_list)
+        print(line)
+        gaps += missing
+
     client.close()
+
+    if gaps:
+        print(
+            f"\n!! GAP: {gaps} traded stock-days are still missing for "
+            f"{', '.join(trading_dates)}. Exiting non-zero so the run is not "
+            "reported as done; fill them with scripts/fill_stockbit_gaps.py."
+        )
+        sys.exit(1)
 
 
 if __name__ == "__main__":

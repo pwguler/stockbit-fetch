@@ -103,6 +103,35 @@ def is_stub_payload(payload, keys=RANGE_ECHO_KEYS):
     return not any(str(payload.get(k) or "").strip() for k in keys)
 
 
+def coverage(db, collection, date, stocks):
+    """(summary line, traded-missing count) for one collection and one date.
+
+    Compares what is stored against the stocks that actually traded that day
+    (idxstocksummary Frequency > 0): a stock that did not trade has no broker
+    rows to fetch, so counting it as a gap would bury the real ones. When
+    idxstocksummary has nothing for the date, the whole universe is counted
+    instead -- a broken IDX fetch must not make the check pass silently.
+    """
+    stored = {
+        d["stock_code"] for d in db[collection].find({"date": date}, {"stock_code": 1})
+    }
+    traded = {
+        d["StockCode"]
+        for d in db.idxstocksummary.find(
+            {"Date": date, "Frequency": {"$gt": 0}}, {"StockCode": 1}
+        )
+    }
+    expected = traded or set(stocks)
+    missing = [s for s in stocks if s not in stored and s in expected]
+    line = (
+        f"coverage {collection} {date}: {len(stored)} stored, "
+        f"{len(missing)}/{len(expected)} traded-missing"
+    )
+    if not traded:
+        line += " (idxstocksummary empty for the date: all stocks counted)"
+    return line, len(missing)
+
+
 def is_empty_rows(payload, keys):
     """True when none of `keys` carries any rows.
 

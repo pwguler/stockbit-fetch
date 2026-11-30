@@ -14,6 +14,10 @@ from pathlib import Path
 from dotenv import load_dotenv
 from pymongo import MongoClient
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from lib import coverage, load_stock_list  # noqa: E402
+
 PAIRS = [
     ("fetch_sb_keystats.py", "keystats"),
     ("fetch_sb_stock_profiles.py", "stockprofiles"),
@@ -61,6 +65,14 @@ def main():
             except Exception:
                 total, today_col = "?", "err"
             print(f"{script:<32}{coll_name:<20}{today_col:>7} /{total}")
+
+        # Presence is not completeness: report the pairs that traded but were never
+        # stored, so a throttled tail shows up in tonight's report instead of
+        # surfacing weeks later as holes.
+        stocks = load_stock_list()
+        for coll_name in ("marketdetectors", "brokerdistribution"):
+            line, _ = coverage(db, coll_name, today, stocks)
+            print(line)
     finally:
         client.close()
 
