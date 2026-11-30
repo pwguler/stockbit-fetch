@@ -122,6 +122,16 @@ class ClassificationTest(unittest.TestCase):
         self.assertEqual(result["status"], "throttled")
         self.assertEqual(db.brokerdistribution.docs, [])
 
+    def test_retries_can_be_handed_to_the_caller(self):
+        # fill_stockbit_gaps re-queues throttled pairs for a later pass, so it asks
+        # for a single attempt instead of burning 20s of backoff per miss.
+        db = FakeDB()
+        with patch.object(
+            bd, "get_broker_distribution", side_effect=lib.Throttled("spent")
+        ) as fetch:
+            bd.fetch_broker_distribution_data("BBRI", "2026-11-27", db, max_retries=1)
+        self.assertEqual(fetch.call_args.kwargs["max_retries"], 1)
+
     def test_a_real_payload_is_upserted(self):
         db = FakeDB()
         with patch.object(bd, "get_broker_distribution", return_value=REAL_DATA):
@@ -186,7 +196,7 @@ class RunExitCodeTest(unittest.TestCase):
 
     _throttled = ()
 
-    def _fetch(self, symbol, date):
+    def _fetch(self, symbol, date, max_retries=3):
         if symbol in self._throttled:
             raise lib.Throttled("budget spent")
         return REAL_DATA

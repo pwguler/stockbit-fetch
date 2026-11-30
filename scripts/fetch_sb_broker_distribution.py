@@ -99,9 +99,14 @@ def get_broker_distribution(symbol, date, max_retries=3):
     raise Exception("max retries exceeded")
 
 
-def fetch_broker_distribution_data(stock, date, db):
+def fetch_broker_distribution_data(stock, date, db, max_retries=3):
+    """Fetch and upsert one pair. max_retries=1 hands the retry to the caller.
+
+    fill_stockbit_gaps.py re-queues missing pairs for a later pass, so it asks for
+    one attempt per pair and keeps the request budget for fresh pairs.
+    """
     try:
-        distribution_data = get_broker_distribution(stock, date)
+        distribution_data = get_broker_distribution(stock, date, max_retries=max_retries)
 
         # Last line of defence at the write site: a throttled run used to upsert
         # the empty stub over a real day and still count 958/958.
@@ -158,7 +163,7 @@ def main():
         help=(
             "stop the run after this many throttle stubs in a row: past that the "
             "endpoint's budget is spent and further requests only deepen the "
-            "penalty (default 12)"
+            "penalty (default 12, 0 = never stop early)"
         ),
     )
 
@@ -247,7 +252,7 @@ def main():
                 stubs_in_a_row = 0
                 print(f"[{i}/{total_requests}] {result['date']} {result['stock']} - failed: {result['error']}")
 
-            if stubs_in_a_row >= args.stub_limit:
+            if args.stub_limit > 0 and stubs_in_a_row >= args.stub_limit:
                 print(
                     f"  !! {stubs_in_a_row} stubs in a row: the request budget for "
                     "brokerdistribution is spent. Stopping instead of burning the "

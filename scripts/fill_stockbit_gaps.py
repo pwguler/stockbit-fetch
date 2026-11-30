@@ -214,7 +214,9 @@ def main():
                     if coll == "marketdetectors":
                         res = md.fetch_stock_data(sym, date, db, holidays)
                     else:
-                        res = bd.fetch_broker_distribution_data(sym, date, db)
+                        res = bd.fetch_broker_distribution_data(
+                            sym, date, db, max_retries=1
+                        )
                     st = res.get("status")
                 except PairTimeout as e:
                     st = "failed"
