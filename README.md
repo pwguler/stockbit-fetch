@@ -92,6 +92,7 @@ Check status: `python scripts/token_refresh.py --show`
 data/holidays.txt    # IDX holidays (skipped by the runners)
 data/stocklist.txt   # tickers to fetch
 scripts/             # fetch scripts + lib.py + token_refresh.py + runners
+tests/               # stdlib unittest: python -m unittest discover -s tests
 .env                 # secrets (from .env.example) — gitignored
 .sb_tokens.json      # auto-created by token_refresh.py — gitignored
 ```
